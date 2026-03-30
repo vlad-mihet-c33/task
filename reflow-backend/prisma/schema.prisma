@@ -1,0 +1,85 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model TradeOrder {
+  id               String           @id @default(cuid())
+  tradeOrderNumber String           @unique
+  instrumentId     String
+  quantity         Float
+  settlementDate   DateTime
+  settlementTasks  SettlementTask[]
+  scenarioOrders   ScenarioOrder[]
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+}
+
+model SettlementChannel {
+  id              String           @id @default(cuid())
+  name            String
+  operatingHours  OperatingHours[]
+  blackoutWindows BlackoutWindow[]
+  settlementTasks SettlementTask[]
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+}
+
+model OperatingHours {
+  id                  String            @id @default(cuid())
+  dayOfWeek           Int               // 0–6, mapped to DayOfWeek enum in mapper
+  startHour           Int               // 0–23 UTC
+  endHour             Int               // 0–23 UTC
+  settlementChannel   SettlementChannel @relation(fields: [settlementChannelId], references: [id], onDelete: Cascade)
+  settlementChannelId String
+}
+
+model BlackoutWindow {
+  id                  String            @id @default(cuid())
+  startDate           DateTime
+  endDate             DateTime
+  reason              String?
+  settlementChannel   SettlementChannel @relation(fields: [settlementChannelId], references: [id], onDelete: Cascade)
+  settlementChannelId String
+}
+
+model SettlementTask {
+  id                  String            @id @default(cuid())
+  taskReference       String            @unique
+  taskType            String            // TaskType enum value (camelCase) — SQLite has no native enum
+  startDate           DateTime
+  endDate             DateTime
+  durationMinutes     Int
+  prepTimeMinutes     Int               @default(0)
+  isRegulatoryHold    Boolean           @default(false)
+  dependsOnTaskIds    String            @default("[]") // JSON array — always serialise via JSON.stringify/parse
+  tradeOrder          TradeOrder        @relation(fields: [tradeOrderId], references: [id])
+  tradeOrderId        String
+  settlementChannel   SettlementChannel @relation(fields: [settlementChannelId], references: [id])
+  settlementChannelId String
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+}
+
+model Scenario {
+  id             String          @id @default(cuid())
+  name           String
+  description    String
+  scenarioOrders ScenarioOrder[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+}
+
+// Join table: Scenario ↔ TradeOrder (many-to-many)
+model ScenarioOrder {
+  scenario     Scenario   @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  scenarioId   String
+  tradeOrder   TradeOrder @relation(fields: [tradeOrderId], references: [id], onDelete: Cascade)
+  tradeOrderId String
+
+  @@id([scenarioId, tradeOrderId])
+}
